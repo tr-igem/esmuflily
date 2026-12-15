@@ -132,15 +132,21 @@ ekmScriptAccidental =
   (symbol? ekm:genalter? ekm:genalter?)
   (make-articulation name
     'tweaks
-    `((details . (,(make-ekm-combine-accidental-markup
-                    alt alt2 (make-ekm-script-markup (symbol->string name) MAIN)))))))
+    `((details . ((text .
+       (,(make-ekm-combine-accidental-markup
+          alt alt2 (make-ekm-script-markup (symbol->string name) MAIN)))))))))
 
 ekmStartTrillSpanAccidental =
 #(define-event-function (tempo alt)
   (number-or-pair? ekm:genalter?)
   (make-music 'TrillSpanEvent
     'span-direction START
-    'tweaks `((zigzag-width . ,tempo)
-              (text . (,(make-halign-markup LEFT
-                        (make-ekm-combine-accidental-markup
-                          alt 'none (make-ekm-script-markup 'trill MAIN))) . 0)))))
+    'tweaks
+     (cons*
+      `(text .
+       ,(make-ekm-wrap-markup
+        `(,(make-halign-markup LEFT
+            (make-ekm-combine-accidental-markup
+             alt 'none (make-ekm-script-markup 'trill MAIN)))
+          . 0)))
+      (ekm:make-tempo tempo))))

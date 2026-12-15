@@ -170,6 +170,10 @@ ekmOff =
           txt)
         txt)))))
 
+#(define-markup-command (ekm-wrap layout props text)
+  (ekm-extext?)
+  empty-stencil)
+
 #(define ekm:lily-style `(
   (default . ,make-simple-markup)
   (sans . ,make-sans-markup)
@@ -1230,16 +1234,22 @@ ekmCompoundMeter =
         (element sig))))))
 
 #(define-public (ekm-time-signature grob)
+
+  (define (symbol sig) (ekm:assid 'time sig))
+
   (let ((sig (ly:grob-property grob 'time-signature #f)))
    (if sig
     (let ((style (ly:grob-property grob 'style 'default)))
       (grob-interpret-markup grob
        (case style
         ((default C)
-         (let ((sym (ekm:assid 'time sig)))
-           (if sym
-             (make-ekm-text-markup sym)
-             (make-ekm-compound-meter-markup sig))))
+         (if (and (list? sig) (every symbol sig))
+           (make-ekm-concat-markup
+            (list-insert-separator (map symbol sig) #x2009))
+           (let ((sym (symbol sig)))
+            (if sym
+              (make-ekm-text-markup sym)
+              (make-ekm-compound-meter-markup sig)))))
         ((single-number single-digit)
          (if (number-pair? sig)
            (make-override-markup '(denominator-style . none)
@@ -1249,12 +1259,23 @@ ekmCompoundMeter =
           (make-ekm-compound-meter-markup sig)))))
     (ly:grob-property grob 'senza-misura-stencil))))
 
+ekmSenzaMisuraTimeSignature =
+#(define-music-function (style)
+  (string?)
+  #{
+    \override Timing.TimeSignature.senza-misura-stencil =
+     #(let ((sym (ekm:assid 'time style)))
+       (if sym
+        (lambda (grob) (ekm-ctext grob CY sym))
+        ly:time-signature::print-x))
+  #})
+
 
 %% Cadenza signature
 
 ekmCadenzaOn =
 #(define-music-function (style)
-  (string-or-symbol?)
+  (string?)
   (let ((sym (ekm:assid 'time style)))
     (if sym
       #{
@@ -1262,7 +1283,7 @@ ekmCadenzaOn =
           #(lambda (grob) (ekm-ctext grob CY sym))
         \time 1/1 % force printing
         \cadenzaOn
-      #}#{
+      #} #{
         \cadenzaOn
       #})))
 
@@ -1499,6 +1520,16 @@ ekmNameHeadsTiMinor =
    (stack-stencil-line 0
     (interpret-markup-list layout props
      (ekm:tokens 'rhythm 'default (ekm:mv (car def)) #f (cdr def))))))
+
+#(define-markup-command (ekm-bar-line layout props text)
+  (ekm-extext?)
+  #:properties
+   ((offset -0.5)
+    (x-padding 0.75))
+  (interpret-markup layout props
+   (make-pad-x-markup x-padding
+    (make-translate-scaled-markup (cons 0 offset)
+     (make-ekm-text-markup text)))))
 
 
 %% Note cluster
@@ -2124,20 +2155,22 @@ ekmParensHairpin =
          (d (ly:grob-property grob 'details #f)))
     (ekm-ctext grob CX
       (ekm:sym
-        (or d (ekm:assid 'script (cadr (ly:grob-property grob 'script-stencil))))
+        (if d
+          (assq-ref d 'text)
+          (ekm:assid 'script (cadr (ly:grob-property grob 'script-stencil))))
         (if d (ekm:reverse dir) dir)))))
 
 ekmScript =
 #(define-music-function (name text)
   (symbol? ekm-extext?)
   (make-articulation name
-    'tweaks `((details . ,text))))
+    'tweaks `((details . ((text . ,text))))))
 
 ekmScriptSmall =
 #(define-music-function (name text)
   (symbol? ekm-extext?)
   (make-articulation name
-    'tweaks `((details . ,text) (font-size . -3))))
+    'tweaks `((details . ((text . ,text))) (font-size . -3))))
 
 #(define-markup-command (ekm-script layout props style dir)
   (string-or-symbol? ly:dir?)
@@ -2219,6 +2252,14 @@ lheeltoe =
 
 %% Multi-segment spanner
 
+#(define (ekm:make-tempo tempo)
+  `((zigzag-length . ,(round (if (pair? tempo) (car tempo) tempo)))
+    (zigzag-width . ,(round (if (pair? tempo) (cdr tempo) tempo)))))
+
+#(define (ekm:tempo grob)
+  (cons (ly:grob-property grob 'zigzag-length 0)
+        (ly:grob-property grob 'zigzag-width 0)))
+
 #(define (ekm-segment-spanner grob tab tempo text)
   (let* ((sil (ly:grob-property grob 'stencil))
          (lsil (ly:stencil-translate-axis
@@ -2235,18 +2276,15 @@ lheeltoe =
            (cons*
             (+ (first l)
                (- (interval-length
-                   (ly:stencil-extent (ly:grob-property g 'stencil)X))
+                   (ly:stencil-extent (ly:grob-property g 'stencil) X))
                   lext rext))
             (if (eq? g grob) (list (car l)) l)))
            '(0)
            (if (null? siblings) (list grob) siblings)))
-
-         (tmp (if (pair? tempo) tempo (cons tempo tempo)))
-         (tmp (cons (round (car tmp)) (round (cdr tmp))))
-         (tmpdir (- (cdr tmp) (car tmp)))
+         (tmpdir (- (cdr tempo) (car tempo)))
          (tmpcnt (1+ (abs tmpdir)))
          (tmplen (/ (first len) tmpcnt))
-         (tmpidx (iota tmpcnt (car tmp) (if (<= 0 tmpdir) 1 -1)))
+         (tmpidx (iota tmpcnt (car tempo) (if (<= 0 tmpdir) 1 -1)))
          (len (take-right len 2)))
 
     (define (segments)
@@ -2292,14 +2330,15 @@ lheeltoe =
       (segments))))
 
 #(define (ekm-spanner grob)
-  (let ((tab (ekm:asstl 'spanner (ly:grob-property grob 'style 'line))))
+  (let ((tab (ekm:asstl 'spanner (ly:grob-property grob 'style 'line)))
+        (text (ly:grob-property grob 'text #f)))
     (ly:grob-set-property! grob 'stencil
       (if (null? tab)
         ly:line-spanner::print
         (ekm-segment-spanner grob
           tab
-          (ly:grob-property grob 'zigzag-width 0)
-          (or (ly:grob-property grob 'text #f) (assq-ref tab 'text)))))))
+          (ekm:tempo grob)
+          (or (and text (second text)) (assq-ref tab 'text)))))))
 
 #(define (ekm-trill? s)
   (let ((t (string-prefix-length "trill-" (symbol->string s))))
@@ -2314,9 +2353,11 @@ ekmStartSpan =
     (make-music
       (if t 'TrillSpanEvent 'TextSpanEvent)
       'span-direction START
-      'tweaks `((style . ,(if (string-null? s) 'trill (string->symbol s)))
-                (zigzag-width . ,tempo)
-                (text . ,text)))))
+      'tweaks
+       (cons*
+        `(style . ,(if (string-null? s) 'trill (string->symbol s)))
+        `(text . ,(make-ekm-wrap-markup text))
+        (ekm:make-tempo tempo)))))
 
 ekmStartSpanMusic =
 #(define-music-function (style tempo text music)
@@ -2339,7 +2380,7 @@ ekmStartTrillSpan =
   (number-or-pair?)
   (make-music 'TrillSpanEvent
     'span-direction START
-    'tweaks `((zigzag-width . ,tempo))))
+    'tweaks (ekm:make-tempo tempo)))
 
 
 %% Trill pitch
@@ -2947,7 +2988,7 @@ ekmRicochet =
 #(define-music-function (num)
   (integer?)
   (make-articulation 'accent
-    'tweaks `((details . ,(ekm:assid 'script (format #f "ricochet~d" num))))))
+    'tweaks `((details . ((text . ,(ekm:assid 'script (format #f "ricochet~d" num))))))))
 
 ekmStemRicochet =
 #(define-music-function (num music)
@@ -3233,6 +3274,19 @@ ekmBendAfter =
      (if (< dir 0) (cons (- h) 0.15) (cons -0.15 h))
      0))))
 
+ekmFuncInsert =
+#(define-music-function (mk)
+  (markup?)
+  (if (ly:version? < '(2 27))
+    #{
+      \once \override StanzaNumber.padding = #0.5
+      \set stanza = #mk
+    #} #{
+      \once \override StanzaNumber.extra-spacing-width = #'(-0.2 . 0.2)
+      \once \override StanzaNumber.padding = #0.3
+      \stanza #mk
+    #}))
+
 ekmFunc =
 #(define-music-function (def)
   (string?)
@@ -3326,15 +3380,10 @@ ekmFunc =
       \stopTextSpan
     #})
     ((#\+) #{
-      \once \override StanzaNumber.padding = #0.5
-      \set stanza =
-       #(make-override-markup `(padding . ,padding)
-         (func #f def))
+      \ekmFuncInsert #(make-override-markup `(padding . ,padding) (func #f def))
     #})
     ((#\*) #{
-      \once \override StanzaNumber.padding = #0.5
-      \set stanza =
-       #(make-ekm-func-markup (car def))
+      \ekmFuncInsert #(make-ekm-func-markup (car def))
     #})
     ((#\!) #{
       \lyricmode { #(func #t def) }
@@ -4663,8 +4712,8 @@ ekmMetronome =
   ("32+"
     (#xE1F5 #xE1FB))
   ("(3"
-    ,(markup #:ekm-concat (list #xE1FE (markup #:hspace 1) #xE1FF))
-  . ,(markup #:ekm-concat (list #xE201 (markup #:hspace 1) #xE202)))
+    ,(make-ekm-concat-markup (list #xE1FE (make-ekm-hspace-markup 1) #xE1FF))
+  . ,(make-ekm-concat-markup (list #xE201 (make-ekm-hspace-markup 1) #xE202)))
   ("n" #xE1F0 . #xE1F1)
   ("8]" #xE1F2 . #xE1F3)
   ("16]" #xE1F4 . #xE1F5)
@@ -4683,8 +4732,14 @@ ekmMetronome =
   ("(" #xE1FE . #xE201)
   ("3" #xE1FF . #xE202)
   (")" #xE200 . #xE203)
-  ("=" .
-    ,(markup #:ekm-concat (list (markup #:hspace 1) #xE08F (markup #:hspace 1))))
+  ("=" . ,(make-pad-x-markup 1 (make-ekm-text-markup #xE08F)))
+  ("||" . ,(make-ekm-bar-line-markup #xE031))
+  ("|." . ,(make-ekm-bar-line-markup #xE032))
+  ("|" . ,(make-ekm-bar-line-markup #xE030))
+  (";" . ,(make-ekm-bar-line-markup #xE037))
+  ("!" . ,(make-ekm-bar-line-markup #xE036))
+  ("'" . ,(make-ekm-bar-line-markup #xE039))
+  ("," . ,(make-ekm-bar-line-markup #xE038))
   (" " . #f)
   ))
 
@@ -4760,12 +4815,12 @@ ekmMetronome =
   ("-" . ,(markup #:with-dimensions-from #:ekm-char #xEA70 #:ekm-char #xEA7B))
   ("DD" . #xEA81)
   ("/DD" . #xEA82)
-  ("/D" . ,(markup #:ekm-combine #xEA7F 0.4 0 #xE87B))
-  ("Dp" . ,(markup #:ekm-combine #xEA7F 2.1 -0.6 #xEA88))
-  ("Sg" . ,(markup #:ekm-combine #xEA89 2.1 -0.6 #xEA84))
-  ("Sp" . ,(markup #:ekm-combine #xEA89 2.1 -0.6 #xEA88))
-  ("Tg" . ,(markup #:ekm-combine #xEA8B 1.6 -0.6 #xEA84))
-  ("Tp" . ,(markup #:ekm-combine #xEA8B 1.6 -0.6 #xEA88))
+  ("/D" . ,(make-ekm-combine-markup #xEA7F 0.4 0 #xE87B))
+  ("Dp" . ,(make-ekm-combine-markup #xEA7F 2.1 -0.6 #xEA88))
+  ("Sg" . ,(make-ekm-combine-markup #xEA89 2.1 -0.6 #xEA84))
+  ("Sp" . ,(make-ekm-combine-markup #xEA89 2.1 -0.6 #xEA88))
+  ("Tg" . ,(make-ekm-combine-markup #xEA8B 1.6 -0.6 #xEA84))
+  ("Tp" . ,(make-ekm-combine-markup #xEA8B 1.6 -0.6 #xEA88))
   ("D" . #xEA7F)
   ("d" . #xEA80)
   ("SS" . #xEA7D)

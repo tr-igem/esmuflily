@@ -904,3 +904,27 @@ January 2021 - May 2021:
 - Remove in type table "func" useless token ":".
 - Replace in "\ekm-segment-bar" property "padding" with "bar-padding".
 - Replace in "\ekm-func-column" property "padding" with "y-padding".
+
+2026-12-15 (v2.8):
+- Fix property "details" in "\ekmScript", "\ekmScriptSmall", "\ekmRicochet",
+  and in stencil "ekm-script" (issue #79).
+- Fix properties for spanner tempo ("zigzag-length", "zigzag-width")
+  and "text" in "\ekmStartSpan", "\ekmStartTrillSpan" and in stencil
+  "ekm-spanner" (issue #80).
+- Add auxiliary functions for spanner tempo (as a workaround for more
+  suitable property): "ekm:make-tempo", "ekm:tempo".
+- Add auxiliary markup "ekm-wrap" for property "text".
+- Change in "ekm-segment-spanner" argument "tempo" now always expecting
+  a pair of rounded ints.
+- cosmufl.ily: Fix property "details" in "\ekmScriptAccidental" (issue #79).
+- cosmufl.ily: Fix properties for spanner tempo and "text" in
+  "\ekmStartTrillSpanAccidental" (issue #80).
+- Add music function "\ekmSenzaMisuraTimeSignature".
+- Change in "\ekmCadenzaOn" argument type to string only.
+- Add in type table "rhythm" new tokens for bar lines (issue #78).
+- Add markup command "\ekm-bar-line".
+- Fix in type table "rhythm" token "=" using "\pad-x".
+- Add music function "\ekmFuncInsert".
+- Fix in "\ekmFunc" inserting symbols with "\ekmFuncInsert" instead of stanza
+  (issue #81).
+- Add in stencil "ekm-time-signature" support for multiple C symbols (issue #82).
