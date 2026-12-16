@@ -12,6 +12,7 @@ ekm:clef-modifier-font-size
 \ekm-clef-modifier
 \ekm-compound-meter
 \ekmCompoundMeter
+\ekmSenzaMisuraTimeSignature
 \ekmCadenzaOn
 \ekm-metronome
 \ekmMetronome
@@ -75,6 +76,7 @@ ekm-tuplet-number::fraction-with-notes
 \ekm-func-column
 \ekmFunc
 \ekmFuncList
+\ekmFuncInsert
 ekm:func-size
 \ekm-arrow
 \ekm-arrow-head
@@ -95,12 +97,14 @@ ekm:func-size
 \ekm-number
 \ekm-with-parens
 \ekm-lily
+\ekm-wrap
 \ekm-def
 \ekm-label
 \ekm-orient
 \ekm-script
 \ekm-toe-heel-tie
 \ekm-segment-bar
+\ekm-bar-line
 \ekm-hspace
 \ekmMergeType
 

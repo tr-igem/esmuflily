@@ -28,6 +28,7 @@ Esmuflily
 
     \ekm-compound-meter
     \ekmCompoundMeter
+    \ekmSenzaMisuraTimeSignature
     \ekmCadenzaOn
 
     \ekm-metronome
@@ -110,6 +111,7 @@ Esmuflily
     \ekm-func-column
     \ekmFunc
     \ekmFuncList
+    \ekmFuncInsert
     ekm:func-size
 
     \ekm-arrow
@@ -133,12 +135,14 @@ Esmuflily
     \ekm-number
     \ekm-with-parens
     \ekm-lily
+    \ekm-wrap
     \ekm-def
     \ekm-label
     \ekm-orient
     \ekm-script
     \ekm-toe-heel-tie
     \ekm-segment-bar
+    \ekm-bar-line
     \ekm-hspace
 
     \ekmMergeType
